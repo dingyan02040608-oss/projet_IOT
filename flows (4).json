@@ -1,0 +1,728 @@
+[
+    {
+        "id": "70d115055560f459",
+        "type": "tab",
+        "label": "Flow 3",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "e5e41e0d9432e7f7",
+        "type": "inject",
+        "z": "70d115055560f459",
+        "name": "",
+        "props": [
+            {
+                "p": "topic",
+                "vt": "str"
+            },
+            {
+                "p": "payload"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "CREATE TABLE IF NOT EXISTS access_points (     mac_address TEXT PRIMARY KEY,     ssid TEXT,     room TEXT,     floor INTEGER,     channel INTEGER,     avg_rssi INTEGER,     latitude REAL,     longitude REAL );",
+        "payload": "",
+        "payloadType": "str",
+        "x": 90,
+        "y": 1500,
+        "wires": [
+            [
+                "d0f9b5d336a71d82"
+            ]
+        ]
+    },
+    {
+        "id": "9d0f378ef39d28e8",
+        "type": "json",
+        "z": "70d115055560f459",
+        "name": "",
+        "property": "payload",
+        "action": "obj",
+        "pretty": false,
+        "x": 230,
+        "y": 1160,
+        "wires": [
+            [
+                "96a0d3f94236709e",
+                "6e48b53ff267cf40",
+                "523edcbb5dfdbc88"
+            ]
+        ]
+    },
+    {
+        "id": "f74bc64c3d50eb1e",
+        "type": "http response",
+        "z": "70d115055560f459",
+        "name": "",
+        "statusCode": "",
+        "headers": {},
+        "x": 590,
+        "y": 1160,
+        "wires": []
+    },
+    {
+        "id": "96a0d3f94236709e",
+        "type": "function",
+        "z": "70d115055560f459",
+        "name": "function 6",
+        "func": "// 1. Extraire les différentes parties de l'uplink TTN\nvar up  = msg.payload.uplink_message || {};\nvar dev = msg.payload.end_device_ids || {};\nvar d   = up.decoded_payload || {};  // Dépend du Payload Formatter configuré dans TTN\n\n// 1. Examiner d'abord la structure complète du message (pour le débogage, peut être conservé)\nnode.warn(\"RAW TTN MSG: \" + JSON.stringify(msg.payload));\n\n// 2. Extraire uplink_message et end_device_ids\nvar up  = msg.payload.uplink_message || {};\nvar dev = msg.payload.end_device_ids || {};\n\n// ---------- Étape 1 : Décoder frm_payload (base64) en chaîne de caractères ----------\nvar b64 = up.frm_payload || \"\";\nvar text = \"\";\n\nif (b64 && b64.length > 0) {\n    // Buffer est utilisable dans les fonctions Node-RED\n    var buf = Buffer.from(b64, \"base64\");\n    text = buf.toString(\"utf8\");   // Ex : \"BSSID:58:97:BD:...,RSSI:-79,LOC:esc-327,SCAN:1\"\n} else {\n    node.warn(\"⚠️ uplink_message.frm_payload est vide, vérifier si TTN a un payload\");\n}\n\n// ---------- Étape 2 : Analyser selon le format ESP32 ----------\nvar result = {\n    // Récupérer ces champs s'ils existent, sinon ignorer (n'affecte pas la suite)\n    device_id:  dev.device_id || null,\n    dev_eui:    dev.dev_eui   || null,\n    dev_addr:   dev.dev_addr  || null,\n\n    raw:        text || null,\n    received_at: up.received_at || msg.payload.received_at || new Date().toISOString()\n};\n\n// Le texte est sous la forme \"KEY:VALUE,KEY:VALUE,...\", on sépare par des virgules\nif (text && text.length > 0) {\n    var parts = text.split(\",\");\n    parts.forEach(function (part) {\n        var kv = part.split(\":\");\n        if (kv.length < 2) return;\n\n        var key = kv[0].trim();\n        // Le BSSID contient des deux-points, donc on rassemble le reste\n        var value = kv.slice(1).join(\":\").trim();\n\n        if (key === \"BSSID\") {\n            result.bssid = value;\n        } else if (key === \"RSSI\") {\n            result.rssi = parseInt(value, 10);\n        } else if (key === \"LOC\") {\n            result.location = value;\n        } else if (key === \"SCAN\") {\n            result.scanCount = parseInt(value, 10);\n        }\n    });\n} else {\n    node.warn(\"⚠️ Le texte décodé est vide, 'raw' n'a peut-être pas été envoyé au format attendu\");\n}\n\n// ---------- Étape 3 : Placer l'objet formaté dans msg.payload ----------\nmsg.payload = result;\n\n// Transmettre le message à debug / http / base de données, etc.\nreturn msg;\n\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 400,
+        "y": 1160,
+        "wires": [
+            [
+                "f74bc64c3d50eb1e",
+                "695f77c4f5c93645"
+            ]
+        ]
+    },
+    {
+        "id": "695f77c4f5c93645",
+        "type": "debug",
+        "z": "70d115055560f459",
+        "name": "debug 14",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 460,
+        "y": 1040,
+        "wires": []
+    },
+    {
+        "id": "adeb1539ce60cabf",
+        "type": "mqtt in",
+        "z": "70d115055560f459",
+        "name": "TTN",
+        "topic": "v3/bsile02040608@ttn/devices/my-new-device/up",
+        "qos": "1",
+        "datatype": "auto-detect",
+        "broker": "16d0667c3036cf5c",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 90,
+        "y": 1160,
+        "wires": [
+            [
+                "9d0f378ef39d28e8"
+            ]
+        ]
+    },
+    {
+        "id": "6e48b53ff267cf40",
+        "type": "debug",
+        "z": "70d115055560f459",
+        "name": "debug 15",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 260,
+        "y": 1060,
+        "wires": []
+    },
+    {
+        "id": "d0f9b5d336a71d82",
+        "type": "sqlite",
+        "z": "70d115055560f459",
+        "mydb": "b0853413eebd5e63",
+        "sqlquery": "msg.topic",
+        "sql": "",
+        "name": "data",
+        "x": 350,
+        "y": 1500,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "fdca9a72667e4166",
+        "type": "inject",
+        "z": "70d115055560f459",
+        "name": "start ajouter",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 110,
+        "y": 1580,
+        "wires": [
+            [
+                "82dc259ff8e6f1d8"
+            ]
+        ]
+    },
+    {
+        "id": "e50363f8184131f4",
+        "type": "csv",
+        "z": "70d115055560f459",
+        "name": "",
+        "spec": "rfc",
+        "sep": ",",
+        "hdrin": true,
+        "hdrout": "none",
+        "multi": "mult",
+        "ret": "\\r\\n",
+        "temp": "",
+        "skip": "0",
+        "strings": true,
+        "include_empty_strings": "",
+        "include_null_values": "",
+        "x": 590,
+        "y": 1580,
+        "wires": [
+            [
+                "e10551bfd4142330"
+            ]
+        ]
+    },
+    {
+        "id": "e10551bfd4142330",
+        "type": "function",
+        "z": "70d115055560f459",
+        "name": "function 5",
+        "func": "var data = msg.payload;\nvar queries = [];\n\nfor (var i = 0; i < data.length; i++) {\n    var row = data[i];\n\n    // ---------------------------------------------------------\n    // 安全检查：如果数据读不到，就用默认值代替\n    // || 0  表示：如果是 undefined，就由 0 代替\n    // || \"\" 表示：如果是 undefined，就由 空字符串 代替\n    // ---------------------------------------------------------\n    \n    // 强制转换为安全的值\n    var safeSSID = row.ssid || \"Unknown\"; \n    var safeMAC  = row.mac  || \"\";\n    var safeRSSI = row.rssi || 0;\n    var safeChan = row.channel || 0;     // 重点：如果没有 channel，默认为 0\n    var safeRoom = row.room || \"Unknown\";\n    var safeLat  = row.latitude  || 0.0;\n    var safeLon  = row.longitude  || 0.0;\n\n    if (typeof safeSSID === 'string') {\n    safeSSID = safeSSID.replace(/'/g, \"''\");\n}\nif (typeof safeRoom === 'string') {\n    safeRoom = safeRoom.replace(/'/g, \"''\");\n}\n\n    // 只有当 MAC 地址存在时才执行（这是主键，不能为空）\n    if (safeMAC !== \"\") {\n        \n        var sql = \"REPLACE INTO access_points (\" +\n                  \"ssid, mac_address, avg_rssi, channel, room, floor, latitude, longitude) \" +\n                  \"VALUES ('\" +\n                  safeSSID + \"', '\" +\n                  safeMAC  + \"', \" +\n                  safeRSSI + \", \" +\n                  safeChan + \", '\" +\n                  safeRoom + \"', \" +\n                  \"0, \" +               // floor 手动填 0\n                  safeLat  + \", \" +\n                  safeLon  + \")\";\n\n        queries.push({topic: sql});\n    }\n}\n\nreturn [queries];",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 760,
+        "y": 1580,
+        "wires": [
+            [
+                "d257740923076692"
+            ]
+        ]
+    },
+    {
+        "id": "d257740923076692",
+        "type": "sqlite",
+        "z": "70d115055560f459",
+        "mydb": "b0853413eebd5e63",
+        "sqlquery": "msg.topic",
+        "sql": "",
+        "name": "data",
+        "x": 930,
+        "y": 1580,
+        "wires": [
+            [
+                "6fd5eb728f59b403"
+            ]
+        ]
+    },
+    {
+        "id": "6fd5eb728f59b403",
+        "type": "debug",
+        "z": "70d115055560f459",
+        "name": "debug 16",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1020,
+        "y": 1680,
+        "wires": []
+    },
+    {
+        "id": "82dc259ff8e6f1d8",
+        "type": "file in",
+        "z": "70d115055560f459",
+        "name": "",
+        "filename": "D:\\Node_RED\\raw_scan_data.csv",
+        "filenameType": "str",
+        "format": "utf8",
+        "chunk": false,
+        "sendError": false,
+        "encoding": "none",
+        "allProps": false,
+        "x": 360,
+        "y": 1580,
+        "wires": [
+            [
+                "e50363f8184131f4"
+            ]
+        ]
+    },
+    {
+        "id": "9b47bc0cfefab342",
+        "type": "inject",
+        "z": "70d115055560f459",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "SELECT name FROM sqlite_master WHERE type='table';",
+        "payload": "",
+        "payloadType": "date",
+        "x": 140,
+        "y": 2120,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "b068041fafae5640",
+        "type": "sqlite",
+        "z": "70d115055560f459",
+        "mydb": "cb2b4ad7a99889f6",
+        "sqlquery": "msg.topic",
+        "sql": "",
+        "name": "",
+        "x": 410,
+        "y": 2160,
+        "wires": [
+            [
+                "8935b155cc17338d"
+            ]
+        ]
+    },
+    {
+        "id": "8935b155cc17338d",
+        "type": "debug",
+        "z": "70d115055560f459",
+        "name": "debug 17",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 680,
+        "y": 2160,
+        "wires": []
+    },
+    {
+        "id": "523edcbb5dfdbc88",
+        "type": "function",
+        "z": "70d115055560f459",
+        "name": "function 7",
+        "func": "// 1. Récupérer la chaîne brute\n// D'après votre capture d'écran, les données se trouvent dans msg.payload.raw\n// En cas d'erreur, essayez msg.payload.uplink_message.decoded_payload.raw ou msg.payload\nvar rawString = msg.payload.raw;\n\n// 2. Vérifier si les données sont valides\nif (!rawString || typeof rawString !== 'string') {\n    // Tentative de tolérance aux pannes : parfois les données peuvent se trouver ailleurs dans le payload\n    if (msg.payload.uplink_message && msg.payload.uplink_message.decoded_payload) {\n        rawString = msg.payload.uplink_message.decoded_payload.raw;\n    } else {\n        return null; // Format de données incorrect, arrêt de l'exécution\n    }\n}\n\n// 3. Utiliser des expressions régulières pour extraire MAC et RSSI\nvar macMatch = rawString.match(/MAC:([0-9A-Fa-f:]+)/);\nvar rssiMatch = rawString.match(/RSSI:(-?\\d+)/);\n\nif (macMatch && rssiMatch) {\n    var targetMAC = macMatch[1];       // Adresse MAC extraite\n    var wifiRSSI = parseInt(rssiMatch[1]); // Force du signal WiFi extraite\n\n    // 4. Sauvegarder le RSSI WiFi pour les calculs ultérieurs\n    msg.wifi_rssi = wifiRSSI;\n\n    // 5. Construire la requête SQL\n    // Objectif : Rechercher la latitude/longitude dans la base de données en fonction de l'adresse MAC scannée\n    msg.topic = \"SELECT * FROM access_points WHERE mac_address = '\" + targetMAC + \"'\";\n\n    return msg;\n}\n\nreturn null; // Si l'analyse échoue, ne rien renvoyer\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 280,
+        "y": 1260,
+        "wires": [
+            [
+                "41428c01565e88a9"
+            ]
+        ]
+    },
+    {
+        "id": "41428c01565e88a9",
+        "type": "sqlite",
+        "z": "70d115055560f459",
+        "mydb": "b0853413eebd5e63",
+        "sqlquery": "msg.topic",
+        "sql": "",
+        "name": "",
+        "x": 530,
+        "y": 1260,
+        "wires": [
+            [
+                "00672bf4d8c4126f",
+                "5470c8c7784f2157"
+            ]
+        ]
+    },
+    {
+        "id": "00672bf4d8c4126f",
+        "type": "debug",
+        "z": "70d115055560f459",
+        "name": "debug 18",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 700,
+        "y": 960,
+        "wires": []
+    },
+    {
+        "id": "706fed4540466171",
+        "type": "join",
+        "z": "70d115055560f459",
+        "name": "",
+        "mode": "custom",
+        "build": "array",
+        "property": "payload",
+        "propertyType": "msg",
+        "key": "topic",
+        "joiner": "\\n",
+        "joinerType": "str",
+        "useparts": false,
+        "accumulate": false,
+        "timeout": "40",
+        "count": "3",
+        "reduceRight": false,
+        "reduceExp": "",
+        "reduceInit": "",
+        "reduceInitType": "",
+        "reduceFixup": "",
+        "x": 1010,
+        "y": 1240,
+        "wires": [
+            [
+                "4660b61ed7c42596",
+                "e66fdac7b5a7a5c9",
+                "ebfe501085a59c4c",
+                "e048a522c31eb2b6"
+            ]
+        ]
+    },
+    {
+        "id": "4660b61ed7c42596",
+        "type": "function",
+        "z": "70d115055560f459",
+        "name": "Algo_Weighted",
+        "func": "// Entrée : msg.payload est un tableau contenant 1 à 3 objets AP\nvar aps = msg.payload;\n\n// Vérification de sécurité\nif (!aps || !Array.isArray(aps) || aps.length === 0) {\n    return null;\n}\n\nvar sumLat = 0;\nvar sumLon = 0;\nvar sumWeight = 0;\nvar count = 0;\n\n// Parcourir chaque AP pour la pondération\nfor (var i = 0; i < aps.length; i++) {\n    var ap = aps[i];\n\n    // S'assurer que les données contiennent des coordonnées\n    if (ap && ap.lat && ap.lon) {\n\n        // --- Algorithme principal ---\n        // Obtenir la force du signal (par défaut -90 si absent)\n        var current_rssi = ap.rssi || -90;\n\n        // Modèle de pondération : (100 + RSSI)\n        var weight = 100 + parseInt(current_rssi);\n\n        if (weight <= 0) weight = 1; // Empêcher les poids négatifs\n\n        sumLat += parseFloat(ap.lat) * weight;\n        sumLon += parseFloat(ap.lon) * weight;\n        sumWeight += weight;\n        count++;\n    }\n}\n\n// Calculer le centre de gravité\nif (sumWeight > 0) {\n    var finalLat = sumLat / sumWeight;\n    var finalLon = sumLon / sumWeight;\n\n    // -----------------------------------------------------------\n    // Sortie 1 : Format adapté à la carte Worldmap (doit être dans msg.payload)\n    // -----------------------------------------------------------\n\n    // Obtenir l'heure actuelle\n    var now = new Date().toLocaleTimeString();\n\n    msg.payload = {\n        \"lat\": finalLat,\n        \"lon\": finalLon,\n        \"name\": \"ESP32\",       // Nom de l'étiquette\n        \"icon\": \"wifi\",        // Icône\n        \"iconColor\": \"red\",    // Couleur\n        \"layer\": \"Algo_Weighted\",\n        // --- Ajout : Répondre aux exigences d'affichage des données du document 5.2 ---\n        \"popup\": \"<b>ESP32 实时位置</b><br>\" +\n            \"heure de mise à jour: \" + now + \"<br>\" +           //  timestamp\n            \"le nombre d'AP impliqué dans le calcul: \" + count + \"<br>\" +\n            \"lon: \" + finalLon.toFixed(6) + \"<br>\" +\n            \"lat: \" + finalLat.toFixed(6)\n    };\n\n    // -----------------------------------------------------------\n    // Sortie 2 : Données de latitude/longitude brutes (placées dans msg.location pour visualisation)\n    // -----------------------------------------------------------\n    msg.location = {\n        \"Lat\": finalLat,\n        \"Lon\": finalLon,\n        \"le nombre d'AP impliqué dans le calcul\": count\n    };\n\n    return msg;\n} else {\n    return null;\n}",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1220,
+        "y": 1240,
+        "wires": [
+            [
+                "cf1680a18546261c",
+                "31a7ee1ba157e8c0"
+            ]
+        ]
+    },
+    {
+        "id": "cf1680a18546261c",
+        "type": "debug",
+        "z": "70d115055560f459",
+        "name": "debug 19",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "location",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1360,
+        "y": 1300,
+        "wires": []
+    },
+    {
+        "id": "5470c8c7784f2157",
+        "type": "function",
+        "z": "70d115055560f459",
+        "name": "function 9",
+        "func": "// Récupérer les résultats de la requête de base de données\nvar rows = msg.payload;\n\n// 1. Vérifier si des données ont été trouvées\nif (rows && rows.length > 0) {\n    // ✅ Trouvé ! Extraire le résultat de la première ligne\n    var knownAP = rows[0];\n\n    // 2. Formater, ne conserver que les coordonnées et le RSSI\n    msg.payload = {\n        lat: knownAP.latitude,\n        lon: knownAP.longitude,\n        // Utiliser en priorité le RSSI mesuré par LoRa, sinon utiliser la valeur par défaut de la base de données\n        rssi: msg.wifi_rssi || knownAP.avg_rssi || -90\n    };\n\n    return msg; // Laisser passer : transmettre au nœud Join pour la mise en file d'attente\n\n} else {\n    // ❌ Non trouvé (pas dans votre liste blanche), rejeter directement\n    return null;\n}\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 820,
+        "y": 1260,
+        "wires": [
+            [
+                "706fed4540466171"
+            ]
+        ]
+    },
+    {
+        "id": "e66fdac7b5a7a5c9",
+        "type": "debug",
+        "z": "70d115055560f459",
+        "name": "debug 20",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1140,
+        "y": 1320,
+        "wires": []
+    },
+    {
+        "id": "31a7ee1ba157e8c0",
+        "type": "worldmap",
+        "z": "70d115055560f459",
+        "name": "",
+        "lat": "48.8452874",
+        "lon": "2.3571461",
+        "zoom": "15",
+        "layer": "OSMG",
+        "cluster": "",
+        "maxage": "0",
+        "usermenu": "show",
+        "layers": "show",
+        "panit": "false",
+        "panlock": "false",
+        "zoomlock": "false",
+        "hiderightclick": "false",
+        "coords": "none",
+        "showgrid": "false",
+        "showruler": "false",
+        "allowFileDrop": "false",
+        "path": "/worldmap",
+        "overlist": "DR,CO,RA,DN",
+        "maplist": "OSMG,OSMC,EsriC,EsriS,UKOS",
+        "mapname": "",
+        "mapurl": "",
+        "mapopt": "",
+        "mapwms": false,
+        "x": 1600,
+        "y": 1240,
+        "wires": []
+    },
+    {
+        "id": "a38e1a51b345ff8d",
+        "type": "inject",
+        "z": "70d115055560f459",
+        "name": "Charger la station de base",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": true,
+        "onceDelay": 0.1,
+        "topic": "SELECT * FROM access_points",
+        "payload": "",
+        "payloadType": "date",
+        "x": 760,
+        "y": 1400,
+        "wires": [
+            [
+                "31339092a74cc330"
+            ]
+        ]
+    },
+    {
+        "id": "3bd5ea4feea7a143",
+        "type": "split",
+        "z": "70d115055560f459",
+        "name": "",
+        "splt": "\\n",
+        "spltType": "str",
+        "arraySplt": 1,
+        "arraySpltType": "len",
+        "stream": false,
+        "addname": "",
+        "property": "payload",
+        "x": 1250,
+        "y": 1400,
+        "wires": [
+            [
+                "a0feef7a9206a4f1",
+                "9bfc2d6db7422705"
+            ]
+        ]
+    },
+    {
+        "id": "a0feef7a9206a4f1",
+        "type": "function",
+        "z": "70d115055560f459",
+        "name": "function 10",
+        "func": "\n// msg.payload 现在是单个路由器的对象\nvar ap = msg.payload;\n\n// 构造 Worldmap 需要的格式\nmsg.payload = {\n    \"lat\": ap.latitude,          // 数据库里的列名 -> 地图需要的 lat\n    \"lon\": ap.longitude,         // 数据库里的列名 -> 地图需要的 lon\n    \"name\": ap.ssid || \"WiFi\",   // 显示的名字\n    \"icon\": \"wifi\",              // 图标样式 (FontAwesome ID)\n    \"iconColor\": \"blue\",         // 蓝色 (区分于红色的 ESP32)\n    \"layer\": \"Known_APs\",        // 图层名称 (可在地图上开关)\n    \"clickable\": true,           // 允许点击\n    // 弹窗内容 (支持 HTML)\n    \"popup\": \"<b>固定基站</b><br>\" +\n        \"SSID: \" + ap.ssid + \"<br>\" +\n        \"MAC: \" + ap.mac_address + \"<br>\" +\n        \"基准 RSSI: \" + ap.avg_rssi + \" dBm\"\n};\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1430,
+        "y": 1400,
+        "wires": [
+            [
+                "31a7ee1ba157e8c0"
+            ]
+        ]
+    },
+    {
+        "id": "9bfc2d6db7422705",
+        "type": "debug",
+        "z": "70d115055560f459",
+        "name": "debug 21",
+        "active": false,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1350,
+        "y": 1500,
+        "wires": []
+    },
+    {
+        "id": "31339092a74cc330",
+        "type": "sqlite",
+        "z": "70d115055560f459",
+        "mydb": "b0853413eebd5e63",
+        "sqlquery": "msg.topic",
+        "sql": "",
+        "name": "",
+        "x": 1050,
+        "y": 1400,
+        "wires": [
+            [
+                "3bd5ea4feea7a143"
+            ]
+        ]
+    },
+    {
+        "id": "ebfe501085a59c4c",
+        "type": "function",
+        "z": "70d115055560f459",
+        "name": "Geo_Distance",
+        "func": "\nvar aps = msg.payload;\nif (!aps || aps.length === 0) return null;\n\nvar sumLat = 0, sumLon = 0, sumWeight = 0;\n\nfor (var i = 0; i < aps.length; i++) {\n    var ap = aps[i];\n    if (ap && ap.lat && ap.lon) {\n        var rssi = ap.rssi || -90;\n        \n        // --- Différence clé : Conversion du RSSI en distance ---\n        // Formule empirique : Distance = 10 ^ ((TxPower - RSSI) / (10 * N))\n        // Hypothèse : TxPower = -50 (signal à 1m), N = 2.5 (facteur d'atténuation environnemental)\n        var distance = Math.pow(10, (-50 - rssi) / 25);\n        \n        // Empêcher une distance trop petite pour éviter une division par zéro\n        if (distance < 0.1) distance = 0.1;\n\n        // Le poids est l'inverse de la distance (plus la distance est courte, plus le poids est grand)\n        var weight = 1 / distance;\n\n        sumLat += parseFloat(ap.lat) * weight;\n        sumLon += parseFloat(ap.lon) * weight;\n        sumWeight += weight;\n    }\n}\n\nif (sumWeight > 0) {\n    msg.payload = {\n        \"lat\": sumLat / sumWeight,\n        \"lon\": sumLon / sumWeight,\n        \"name\": \"Geo_Distance\",  // Nom différent\n        \"icon\": \"globe\",         // Icône différente\n        \"iconColor\": \"orange\",   // Orange\n        \"layer\": \"Algo_Geometric\" // Calque différent\n    };\n    return msg;\n}\nreturn null;\n\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1240,
+        "y": 1160,
+        "wires": [
+            [
+                "31a7ee1ba157e8c0"
+            ]
+        ]
+    },
+    {
+        "id": "e048a522c31eb2b6",
+        "type": "function",
+        "z": "70d115055560f459",
+        "name": "AI_Nearest",
+        "func": "var aps = msg.payload;\nif (!aps || aps.length === 0) return null;\n\n// Initialisation : Trouver l'AP avec le RSSI le plus élevé\nvar bestAP = null;\nvar maxRSSI = -999;\n\nfor (var i = 0; i < aps.length; i++) {\n    var ap = aps[i];\n    var rssi = parseInt(ap.rssi || -999);\n\n    // Logique de comparaison simple : trouver la valeur maximale\n    if (rssi > maxRSSI) {\n        maxRSSI = rssi;\n        bestAP = ap;\n    }\n}\n\nif (bestAP) {\n    // Définir la position directement sur le routeur ayant le signal le plus fort\n    msg.payload = {\n        \"lat\": bestAP.lat,\n        \"lon\": bestAP.lon,\n        \"name\": \"AI_Nearest\",\n        \"icon\": \"star\",           // Icône étoile\n        \"iconColor\": \"green\",     // Vert\n        \"layer\": \"Algo_AI_NN\"     // Calque AI\n    };\n    return msg;\n}\nreturn null;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1230,
+        "y": 1060,
+        "wires": [
+            [
+                "31a7ee1ba157e8c0"
+            ]
+        ]
+    },
+    {
+        "id": "16d0667c3036cf5c",
+        "type": "mqtt-broker",
+        "name": "TTN_EU_MQTT_Broker",
+        "broker": "eu1.cloud.thethings.network",
+        "port": "1883",
+        "tls": "",
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": false,
+        "protocolVersion": 4,
+        "keepalive": 60,
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthRetain": "false",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closeRetain": "false",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willRetain": "false",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": ""
+    },
+    {
+        "id": "b0853413eebd5e63",
+        "type": "sqlitedb",
+        "db": "D:\\Node_RED\\lorawan_wifi9.db",
+        "mode": "RWC"
+    },
+    {
+        "id": "cb2b4ad7a99889f6",
+        "type": "sqlitedb",
+        "db": "D:\\Node_RED\\lorawan_wifi5.db",
+        "mode": "RWC"
+    },
+    {
+        "id": "9a660e29071457e3",
+        "type": "global-config",
+        "env": [],
+        "modules": {
+            "node-red-node-sqlite": "1.1.1",
+            "node-red-contrib-web-worldmap": "5.5.4"
+        }
+    }
+]
